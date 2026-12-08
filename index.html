@@ -44,20 +44,21 @@
 </style>
 </head>
 <body>
-  <h1>🐕 Kerää Ellan kakat! 💩</h1>
+  <h1>👧 Kerää Ellan kakat! 💩</h1>
+
   <div class="hud">
     <span>Pisteet: <b id="score">0</b></span>
     <span>Ennätys: <b id="best">0</b></span>
     <span>Vauhti: <b id="speed">1x</b></span>
   </div>
-  <div class="dog-track"><div id="ella-dog">🐕</div></div>
+  <div class="dog-track"><div id="ella-dog">👧</div>
   <canvas id="board" width="300" height="480"></canvas>
   <div class="controls">
     <button onclick="move(-1)">⬅️</button>
     <button onclick="rotatePiece()">🔄</button>
     <button onclick="drop()">⬇️</button>
     <button onclick="move(1)">➡️</button>
-    <button class="btn-bone" id="bone-btn" onclick="useBone()">🦴 Kultainen luu! (Hidasta vauhtia)</button>
+    <button class="btn-bone" id="bone-btn" onclick="useBone()">🧻 Kultainen vessapaperi! (Hidasta vauhtia)</button>
     <button class="btn-start" id="start-btn" onclick="startGame()">▶️ Aloita peli (Nuolinäppäimet + Välilyönti)</button>
   </div>
   <script>
@@ -202,7 +203,7 @@ function drawCell(x, y, type) {
   ctx.font = '22px serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(type === 2 ? '🦴' : '💩', x * SIZE + SIZE / 2, y * SIZE + SIZE / 2 + 2);
+  ctx.fillText(type === 2 ? '🧻' : '💩', x * SIZE + SIZE / 2, y * SIZE + SIZE / 2 + 2);
 }
 
 function draw() {
