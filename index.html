@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>💩 Kerää Ellan kakat – Tetris</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0; padding: 10px; background: #1e293b; color: #f8fafc;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  h1 { margin: 4px 0 8px; font-size: 1.4rem; text-align: center; }
+  .hud {
+    display: flex; gap: 12px; background: #0f172a; padding: 8px 14px;
+    border-radius: 8px; border: 1px solid #334155; margin-bottom: 8px;
+    font-family: Consolas, monospace; font-size: 0.95rem;
+  }
+  .hud span b { color: #facc15; }
+  .dog-track {
+    width: 300px; height: 38px; background: #15803d; border-radius: 8px 8px 0 0;
+    position: relative; border: 2px solid #475569; border-bottom: none; overflow: hidden;
+  }
+  #ella-dog {
+    position: absolute; top: 2px; font-size: 26px; transition: left 0.08s linear;
+  }
+  canvas {
+    background: #0f172a; border: 2px solid #475569; border-radius: 0 0 8px 8px;
+    display: block; box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  }
+  .controls {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    width: 300px; margin-top: 10px;
+  }
+  button {
+    background: #334155; color: #fff; border: 1px solid #64748b;
+    padding: 12px 6px; font-size: 1.1rem; font-weight: 700; border-radius: 8px;
+    cursor: pointer; touch-action: manipulation;
+  }
+  button:active { background: #475569; transform: scale(0.96); }
+  .btn-start { grid-column: span 4; background: #16a34a; border-color: #22c55e; font-size: 1rem; }
+  .btn-bone { grid-column: span 4; background: #ca8a04; border-color: #facc15; font-size: 0.95rem; display: none; }
+</style>
+</head>
+<body>
+  <h1>🐕 Kerää Ellan kakat! 💩</h1>
+  <div class="hud">
+    <span>Pisteet: <b id="score">0</b></span>
+    <span>Ennätys: <b id="best">0</b></span>
+    <span>Vauhti: <b id="speed">1x</b></span>
+  </div>
+  <div class="dog-track"><div id="ella-dog">🐕</div></div>
+  <canvas id="board" width="300" height="480"></canvas>
+  <div class="controls">
+    <button onclick="move(-1)">⬅️</button>
+    <button onclick="rotatePiece()">🔄</button>
+    <button onclick="drop()">⬇️</button>
+    <button onclick="move(1)">➡️</button>
+    <button class="btn-bone" id="bone-btn" onclick="useBone()">🦴 Kultainen luu! (Hidasta vauhtia)</button>
+    <button class="btn-start" id="start-btn" onclick="startGame()">▶️ Aloita peli (Nuolinäppäimet + Välilyönti)</button>
+  </div>
+  <script>
+const COLS = 10, ROWS = 16, SIZE = 30;
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const dogEl = document.getElementById('ella-dog');
+
+const SHAPES = [
+  [[1,1,1,1]],
+  [[1,1],[1,1]],
+  [[0,1,0],[1,1,1]],
+  [[1,0,0],[1,1,1]],
+  [[0,0,1],[1,1,1]],
+  [[1,1,0],[0,1,1]],
+  [[0,1,1],[1,1,0]]
+];
+
+let grid = [], piece = null, score = 0, best = Number(localStorage.getItem('ella_best') || 0);
+let dropInterval = 750, lastTime = 0, dropCounter = 0, running = false, hasBone = false;
+document.getElementById('best').textContent = best;
+
+function beep(freq, dur, type = 'sine') {
+  try {
+    const a = new (window.AudioContext || window.webkitAudioContext)();
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.08, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + dur);
+    o.connect(g); g.connect(a.destination);
+    o.start(); o.stop(a.currentTime + dur);
+  } catch (e) {}
+}
+
+function createGrid() {
+  return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+}
+
+function spawnPiece() {
+  const shape = SHAPES[Math.floor(Math.random() * SHAPES.length)].map(r => [...r]);
+  const x = Math.floor((COLS - shape[0].length) / 2);
+  piece = { shape, x, y: 0, isGolden: Math.random() < 0.14 };
+  dogEl.style.left = (x * SIZE) + 'px';
+  beep(piece.isGolden ? 660 : 190, 0.12, piece.isGolden ? 'triangle' : 'sawtooth');
+  if (collide(piece.x, piece.y, piece.shape)) {
+    running = false;
+    beep(110, 0.5, 'sawtooth');
+    document.getElementById('start-btn').textContent = '💥 Peli ohi! Pelaa uudelleen';
+    alert('Hups! Ellan kakat täyttivät puiston! Pisteet: ' + score);
+  }
+}
+
+function collide(nx, ny, shape) {
+  for (let r = 0; r < shape.length; r++) {
+    for (let c = 0; c < shape[r].length; c++) {
+      if (!shape[r][c]) continue;
+      const gx = nx + c, gy = ny + r;
+      if (gx < 0 || gx >= COLS || gy >= ROWS) return true;
+      if (gy >= 0 && grid[gy][gx]) return true;
+    }
+  }
+  return false;
+}
+    function merge() {
+  piece.shape.forEach((row, r) => row.forEach((v, c) => {
+    if (v && piece.y + r >= 0) grid[piece.y + r][piece.x + c] = piece.isGolden ? 2 : 1;
+  }));
+  if (piece.isGolden) {
+    hasBone = true;
+    document.getElementById('bone-btn').style.display = 'block';
+  }
+  clearLines();
+  dropInterval = Math.max(110, dropInterval * 0.965);
+  updateHud();
+  spawnPiece();
+}
+
+function clearLines() {
+  let cleared = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (grid[r].every(cell => cell !== 0)) {
+      grid.splice(r, 1);
+      grid.unshift(Array(COLS).fill(0));
+      cleared++; r++;
+    }
+  }
+  if (cleared > 0) {
+    score += cleared * cleared * 100;
+    beep(520 + cleared * 120, 0.22, 'square');
+    if (score > best) {
+      best = score;
+      localStorage.setItem('ella_best', best);
+    }
+  }
+}
+
+function useBone() {
+  if (!hasBone || !running) return;
+  hasBone = false;
+  document.getElementById('bone-btn').style.display = 'none';
+  dropInterval = Math.min(750, dropInterval + 220);
+  beep(880, 0.25, 'triangle');
+  updateHud();
+}
+
+function updateHud() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('best').textContent = best;
+  document.getElementById('speed').textContent = (750 / dropInterval).toFixed(1) + 'x';
+}
+
+function move(dir) {
+  if (!running || !piece) return;
+  if (!collide(piece.x + dir, piece.y, piece.shape)) {
+    piece.x += dir;
+    dogEl.style.left = (piece.x * SIZE) + 'px';
+  }
+}
+
+function rotatePiece() {
+  if (!running || !piece) return;
+  const rot = piece.shape[0].map((_, i) => piece.shape.map(r => r[i]).reverse());
+  if (!collide(piece.x, piece.y, rot)) { piece.shape = rot; beep(340, 0.06); }
+}
+
+function drop() {
+  if (!running || !piece) return;
+  if (!collide(piece.x, piece.y + 1, piece.shape)) { piece.y++; }
+  else { merge(); }
+  dropCounter = 0;
+}
+
+function hardDrop() {
+  if (!running || !piece) return;
+  while (!collide(piece.x, piece.y + 1, piece.shape)) piece.y++;
+  merge();
+}
+
+function drawCell(x, y, type) {
+  ctx.fillStyle = type === 2 ? '#fef08a' : '#451a03';
+  ctx.fillRect(x * SIZE + 1, y * SIZE + 1, SIZE - 2, SIZE - 2);
+  ctx.font = '22px serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(type === 2 ? '🦴' : '💩', x * SIZE + SIZE / 2, y * SIZE + SIZE / 2 + 2);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  grid.forEach((row, r) => row.forEach((v, c) => { if (v) drawCell(c, r, v); }));
+  if (piece) {
+    piece.shape.forEach((row, r) => row.forEach((v, c) => {
+      if (v) drawCell(piece.x + c, piece.y + r, piece.isGolden ? 2 : 1);
+    }));
+  }
+}
+
+function loop(time = 0) {
+  if (!running) return;
+  const dt = time - lastTime;
+  lastTime = time;
+  dropCounter += dt;
+  if (dropCounter > dropInterval) drop();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function startGame() {
+  grid = createGrid(); score = 0; dropInterval = 750;
+  hasBone = false; running = true; lastTime = performance.now(); dropCounter = 0;
+  document.getElementById('bone-btn').style.display = 'none';
+  document.getElementById('start-btn').textContent = '🔄 Aloita alusta';
+  updateHud(); spawnPiece(); loop();
+}
+
+document.addEventListener('keydown', e => {
+  if (!running) return;
+  if (e.key === 'ArrowLeft') move(-1);
+  else if (e.key === 'ArrowRight') move(1);
+  else if (e.key === 'ArrowDown') drop();
+  else if (e.key === 'ArrowUp') rotatePiece();
+  else if (e.key === ' ') { e.preventDefault(); hardDrop(); }
+});
+</script>
+</body>
+</html>
+
+
